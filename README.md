@@ -113,6 +113,32 @@ http://127.0.0.1:8000/
 Los usuarios administradores pueden acceder al panel de administración
 desde el enlace disponible en el dashboard.
 
+## API REST
+
+La API utiliza Django REST Framework y se publica bajo `/api/v1/`. Requiere
+una sesión Django autenticada, igual que las vistas actuales del cuestionario.
+Las operaciones de escritura del panel API están restringidas a usuarios staff.
+
+| Método | Ruta | Acceso | Función |
+| --- | --- | --- | --- |
+| GET | `/api/v1/perfiles/` | Usuario autenticado | Lista perfiles activos. |
+| GET | `/api/v1/perfiles/<slug>/preguntas/` | Usuario autenticado | Lista preguntas válidas del perfil y sus opciones. |
+| POST | `/api/v1/preguntas/<id>/responder/` | Usuario autenticado | Registra una respuesta y devuelve su resultado. |
+| GET | `/api/v1/historial/` | Usuario autenticado | Lista solo las respuestas del usuario actual. |
+| GET, POST, PUT, PATCH, DELETE | `/api/v1/admin/<recurso>/` y `/api/v1/admin/<recurso>/<id>/` | Staff | Gestiona `perfiles`, `amenazas`, `medios`, `preguntas` y `opciones`. |
+
+Para responder, envía JSON con el identificador de una opción, por ejemplo:
+
+```json
+{"opcion": 12}
+```
+
+La API no incluye la respuesta correcta ni la retroalimentación al consultar las
+preguntas. La respuesta y su retroalimentación se devuelven al enviar la opción.
+Las respuestas enviadas desde la web conservan su comportamiento actual y no se
+guardan automáticamente en el historial. Las solicitudes de escritura usando
+sesión Django deben incluir el token CSRF.
+
 ## Estructura principal
 
 ```text
