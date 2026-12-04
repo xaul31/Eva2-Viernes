@@ -1,7 +1,130 @@
+from unittest.mock import patch
+
 from django.contrib.auth.models import User
+from django.test import TestCase
+from django.urls import reverse
 from rest_framework.test import APITestCase
 
 from .models import Medio, Opcion, Perfil, Pregunta, RegistroRespuesta, TipoAmenaza
+
+
+class PanelAdminAPITests(TestCase):
+    def test_staff_panel_links_to_rest_api_resources(self):
+        admin = User.objects.create_user(
+            username='administrador-panel',
+            password='clave-segura',
+            is_staff=True,
+        )
+        self.client.force_login(admin)
+
+        response = self.client.get(reverse('panel_admin'))
+
+        self.assertEqual(response.status_code, 200)
+        for route_name in (
+            'contenido_api:perfiles',
+            'contenido_api:historial',
+            'contenido_api:analizador',
+            'contenido_api:admin-perfiles-list',
+            'contenido_api:admin-amenazas-list',
+            'contenido_api:admin-medios-list',
+            'contenido_api:admin-preguntas-list',
+            'contenido_api:admin-opciones-list',
+        ):
+            self.assertContains(response, reverse(route_name))
+
+        self.assertContains(response, '/api/v1/perfiles/<slug>/preguntas/')
+        self.assertContains(response, '/api/v1/preguntas/<id>/responder/')
+        self.assertContains(response, '/api/v1/analizador/<analysis_id>/')
+
+
+class AnalizadorVirusTotalPageTests(TestCase):
+    def test_page_requires_login(self):
+        response = self.client.get(reverse('analizador_virustotal'))
+
+        self.assertRedirects(
+            response,
+            f"{reverse('login')}?next={reverse('analizador_virustotal')}",
+        )
+
+    def test_authenticated_user_gets_template_and_dashboard_link(self):
+        user = User.objects.create_user(username='analizador', password='clave-segura')
+        self.client.force_login(user)
+
+        response = self.client.get(reverse('analizador_virustotal'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, 'contenido/analizador_virustotal.html')
+        self.assertContains(response, f'action="{reverse("analizador_virustotal")}"')
+        self.assertContains(response, 'name="csrfmiddlewaretoken"')
+
+        dashboard_response = self.client.get(reverse('cuestionario'))
+        self.assertContains(dashboard_response, 'Analizar URL con VirusTotal')
+
+    @patch('contenido.views.enviar_url', return_value='analysis-id')
+    def test_post_redirects_to_page_with_analysis_id(self, enviar_url_mock):
+        user = User.objects.create_user(username='analizador', password='clave-segura')
+        self.client.force_login(user)
+
+        response = self.client.post(
+            reverse('analizador_virustotal'),
+            {'url': 'https://example.com'},
+        )
+
+        self.assertRedirects(
+            response,
+            f'{reverse("analizador_virustotal")}?analysis_id=analysis-id',
+        )
+        enviar_url_mock.assert_called_once_with('https://example.com')
+
+    @patch(
+        'contenido.views.obtener_analisis',
+        return_value={
+            'attributes': {
+                'status': 'completed',
+                'stats': {'malicious': 1},
+                'results': {
+                    'motor-prueba': {
+                        'category': 'malicious',
+                        'result': 'Phishing',
+                    },
+                },
+            },
+        },
+    )
+    def test_analysis_id_renders_results_in_page(self, obtener_analisis_mock):
+        user = User.objects.create_user(username='analizador', password='clave-segura')
+        self.client.force_login(user)
+
+        response = self.client.get(
+            reverse('analizador_virustotal'),
+            {'analysis_id': 'analysis-id'},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'analysis-id')
+        self.assertContains(response, 'motor-prueba')
+        self.assertContains(response, 'Phishing')
+        obtener_analisis_mock.assert_called_once_with('analysis-id')
+
+    @patch(
+        'contenido.views.obtener_analisis',
+        return_value={'attributes': {'status': 'queued'}},
+    )
+    def test_pending_analysis_is_checked_again_automatically(self, obtener_analisis_mock):
+        user = User.objects.create_user(username='analizador', password='clave-segura')
+        self.client.force_login(user)
+
+        response = self.client.get(
+            reverse('analizador_virustotal'),
+            {'analysis_id': 'analysis-id'},
+        )
+
+        self.assertEqual(
+            response['Refresh'],
+            f'15; url={reverse("analizador_virustotal")}?analysis_id=analysis-id&refresh_count=1',
+        )
+        self.assertContains(response, 'volverá a consultar automáticamente')
+        obtener_analisis_mock.assert_called_once_with('analysis-id')
 
 
 class CiberDuoAPITests(APITestCase):

@@ -1,6 +1,4 @@
 {% extends 'contenido/base.html' %}
-
-
 {% block titulo %}
 Cuestionario - CiberDuo
 {% endblock %}
@@ -8,6 +6,9 @@ Cuestionario - CiberDuo
 {% block contenido %}
 
 <h1>Dashboard de CiberDuo</h1>
+<a class="btn btn-primary mb-3" href="{% url 'analizador_virustotal' %}">
+    Analizar URL con VirusTotal
+</a>
 {% if user.is_staff %}
     <a href="{% url 'panel_admin' %}">Panel de Administración</a>
 {% endif %}

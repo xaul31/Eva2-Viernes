@@ -1,0 +1,60 @@
+{% extends 'contenido/base.html' %}
+
+{% block title %}Analizador VirusTotal - CiberDuo{% endblock %}
+
+{% block contenido %}
+        <h1>Analizador de URLs</h1>
+        <p>Envía una URL a VirusTotal para analizarla y consultar sus resultados.</p>
+
+        <form method="post" action="{% url 'analizador_virustotal' %}">
+            {% csrf_token %}
+            <label for="url" class="form-label">URL para analizar</label>
+            <input id="url" name="url" class="form-control" type="url" maxlength="2048"
+                   placeholder="https://ejemplo.com" required>
+            <button class="btn btn-primary" type="submit">Analizar</button>
+        </form>
+        
+
+
+        {% if form_errors %}
+            <p class="text-danger" role="alert">{{ form_errors }}</p>
+        {% endif %}
+        {% if error %}
+            <p class="text-danger" role="alert">{{ error }}</p>
+        {% endif %}
+
+        {% if analysis_id %}
+            <section class="mt-4">
+                <h2>Resultado del análisis</h2>
+                <p>ID del análisis: <code>{{ analysis_id }}</code></p>
+                <p>Estado: {{ analysis_state|default:"No disponible" }}</p>
+                {% if analysis_stats %}
+                    <p>Estadísticas:
+                        {% for nombre, cantidad in analysis_stats.items %}
+                            {{ nombre }}: {{ cantidad }}{% if not forloop.last %} | {% endif %}
+                        {% endfor %}
+                    </p>
+                {% endif %}
+
+                {% if analysis_state == 'completed' %}
+                    <h3>Resultados por motor</h3>
+                    {% if analysis_results %}
+                        <ul>
+                            {% for resultado in analysis_results %}
+                                <li>
+                                    {{ resultado.motor }}:
+                                    {{ resultado.deteccion|default:"Sin detección reportada" }}
+                                    ({{ resultado.categoria|default:"sin categoría" }})
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    {% else %}
+                        <p>La API no devolvió resultados de motores.</p>
+                    {% endif %}
+                {% else %}
+                    <p>El análisis todavía está en proceso. Consulta de nuevo en unos segundos.</p>
+                {% endif %}
+            </section>
+        {% endif %}
+
+{% endblock %}

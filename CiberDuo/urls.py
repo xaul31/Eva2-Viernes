@@ -31,6 +31,11 @@ urlpatterns = [
     path('preguntas/<int:pk>/editar/', views.PreguntaUpdateView.as_view(), name='editar_pregunta'),
     path('preguntas/<int:pk>/eliminar/', views.PreguntaDeleteView.as_view(), name='eliminar_pregunta'),
     path('panel/', views.PanelAdminView.as_view(), name='panel_admin'),
+    path(
+        'analizador/virustotal/',
+        views.AnalizadorVirusTotalView.as_view(),
+        name='analizador_virustotal',
+    ),
     path('perfiles/', views.PerfilListView.as_view(), name='lista_perfiles'),
     path('perfiles/crear/', views.PerfilCreateView.as_view(), name='crear_perfil'),
     path('perfiles/<int:pk>/editar/', views.PerfilUpdateView.as_view(), name='editar_perfil'),

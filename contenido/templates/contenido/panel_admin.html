@@ -40,10 +40,40 @@ Panel de Administración - CiberDuo
     </li>
 </ul>
 
+<section aria-labelledby="api-rest-heading">
+    <h2 id="api-rest-heading">API REST</h2>
+    <p>Abre cada recurso para consultar los datos o realizar operaciones desde la API.</p>
+
+    <h3>Funciones para usuarios autenticados</h3>
+    <div class="d-flex flex-wrap gap-2 mb-4">
+        <a class="btn btn-primary" href="{% url 'contenido_api:perfiles' %}">
+            Listar perfiles
+        </a>
+        <a class="btn btn-primary" href="{% url 'contenido_api:analizador' %}">
+            Analizar URL
+        </a>
+                <a class="btn btn-primary" href="{% url 'contenido_api:admin-perfiles-list' %}">
+            API de perfiles
+        </a>
+        <a class="btn btn-primary" href="{% url 'contenido_api:admin-amenazas-list' %}">
+            API de amenazas
+        </a>
+        <a class="btn btn-primary" href="{% url 'contenido_api:admin-medios-list' %}">
+            API de medios
+        </a>
+        <a class="btn btn-primary" href="{% url 'contenido_api:admin-preguntas-list' %}">
+            API de preguntas
+        </a>
+        <a class="btn btn-primary" href="{% url 'contenido_api:admin-opciones-list' %}">
+            API de opciones
+        </a>
+    </div>
+
 <hr>
 
 <h2>Cuestionarios</h2>
 
 <a href="{% url 'cuestionario' %}">Ver Cuestionario</a>
+
 
 {% endblock %}

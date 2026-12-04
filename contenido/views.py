@@ -2,7 +2,7 @@ from django.shortcuts import redirect, get_object_or_404
 from django.contrib import messages
 from django.db.models.deletion import ProtectedError
 from django.http import HttpResponseRedirect
-from django.urls import reverse_lazy
+from django.urls import reverse, reverse_lazy
 from django.views.generic import ListView, CreateView, UpdateView, DeleteView, TemplateView
 from .models import Perfil, TipoAmenaza, Medio, Pregunta, Opcion, RegistroRespuesta
 from .forms import PerfilForm, TipoAmenazaForm, MedioForm, PreguntaForm, OpcionForm, RegistroForm
@@ -10,6 +10,9 @@ from django.db.models import Count
 from django.views import View
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.utils.http import url_has_allowed_host_and_scheme
+from urllib.parse import urlencode
+from .api_serializers import AnalisisURLSerializer
+from .services.virustotal import enviar_url, obtener_analisis, VirusTotalError
 
 
 class AdminRequeridoMixin(LoginRequiredMixin, UserPassesTestMixin):
@@ -24,6 +27,84 @@ class AdminRequeridoMixin(LoginRequiredMixin, UserPassesTestMixin):
 
 class PanelAdminView(AdminRequeridoMixin, TemplateView):
     template_name = 'contenido/panel_admin.html'
+
+class AnalizadorVirusTotalView(LoginRequiredMixin, TemplateView):
+    template_name = 'contenido/analizador_virustotal.html'
+    max_auto_refreshes = 4
+    auto_refresh_interval = 15
+
+    def post(self, request, *args, **kwargs):
+        serializer = AnalisisURLSerializer(data=request.POST)
+        if not serializer.is_valid():
+            return self.render_to_response(
+                self.get_context_data(
+                    url=request.POST.get('url', ''),
+                    form_errors=serializer.errors,
+                )
+            )
+
+        try:
+            analysis_id = enviar_url(serializer.validated_data['url'])
+        except VirusTotalError as error:
+            return self.render_to_response(
+                self.get_context_data(
+                    url=serializer.validated_data['url'],
+                    error=str(error),
+                )
+            )
+
+        query = urlencode({'analysis_id': analysis_id})
+        return redirect(f'{reverse("analizador_virustotal")}?{query}')
+
+    def render_to_response(self, context, **response_kwargs):
+        analysis_id = context.get('analysis_id')
+        if analysis_id and context.get('analysis_state') != 'completed' and not context.get('error'):
+            try:
+                refresh_count = int(self.request.GET.get('refresh_count', '0'))
+            except ValueError:
+                refresh_count = 0
+
+            if refresh_count < self.max_auto_refreshes:
+                query = urlencode({
+                    'analysis_id': analysis_id,
+                    'refresh_count': refresh_count + 1,
+                })
+                response = super().render_to_response(context, **response_kwargs)
+                response['Refresh'] = (
+                    f'{self.auto_refresh_interval}; '
+                    f'url={reverse("analizador_virustotal")}?{query}'
+                )
+                return response
+
+            context['auto_refresh_exhausted'] = True
+
+        return super().render_to_response(context, **response_kwargs)
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        analysis_id = self.request.GET.get('analysis_id')
+        if not analysis_id:
+            return context
+
+        context['analysis_id'] = analysis_id
+        try:
+            datos = obtener_analisis(analysis_id)
+        except VirusTotalError as error:
+            context['error'] = str(error)
+            return context
+
+        atributos = datos.get('attributes', {})
+        context['analysis_state'] = atributos.get('status')
+        context['analysis_stats'] = atributos.get('stats', {})
+        context['analysis_results'] = [
+            {
+                'motor': nombre,
+                'categoria': resultado.get('category'),
+                'deteccion': resultado.get('result'),
+            }
+            for nombre, resultado in atributos.get('results', {}).items()
+        ]
+        return context
 
 # listado de preguntas
 class PreguntaListView(AdminRequeridoMixin, ListView):
