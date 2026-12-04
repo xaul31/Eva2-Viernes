@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from urllib.parse import urlparse
 
 from .models import (
     Medio,
@@ -135,3 +136,21 @@ class OpcionAdminSerializer(serializers.ModelSerializer):
                 )
 
         return attrs
+
+
+class AnalisisURLSerializer(serializers.Serializer):
+    url = serializers.URLField(max_length=2048)
+
+    def validate_url(self, url):
+        partes = urlparse(url)
+
+        if partes.scheme not in ['http', 'https']:
+            raise serializers.ValidationError('Debes ingresar una URL válida.')
+
+        if not partes.hostname:
+            raise serializers.ValidationError('Debes ingresar una URL válida.')
+
+        if partes.username or partes.password:
+            raise serializers.ValidationError('No se permiten URLs con credenciales.')
+
+        return url

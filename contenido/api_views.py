@@ -1,10 +1,11 @@
-from django.db.models import Count, Q
+from django.db.models import Count, Q, Prefetch
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, status, viewsets
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from .services.virustotal import enviar_url, obtener_analisis, VirusTotalError
 
 from .api_serializers import (
     EnviarRespuestaSerializer,
@@ -16,6 +17,7 @@ from .api_serializers import (
     PreguntaAdminSerializer,
     PreguntaCuestionarioSerializer,
     TipoAmenazaAdminSerializer,
+    AnalisisURLSerializer,
 )
 from .models import Medio, Opcion, Perfil, Pregunta, RegistroRespuesta, TipoAmenaza
 
@@ -24,6 +26,14 @@ class APIAutenticadaMixin:
     authentication_classes = (SessionAuthentication,)
     permission_classes = (IsAuthenticated,)
 
+def pregunta_valida():
+    return Pregunta.objects.annotate(
+        total_opciones=Count('opciones'),
+        respuestas_correctas=Count(
+            'opciones',
+            filter=Q(opciones__es_correcta=True),
+        ),
+    )
 
 class PerfilesCuestionarioAPIView(APIAutenticadaMixin, generics.ListAPIView):
     serializer_class = PerfilCuestionarioSerializer
@@ -42,23 +52,16 @@ class PreguntasPerfilAPIView(APIAutenticadaMixin, generics.ListAPIView):
             activo=True,
         )
         return (
-            Pregunta.objects.filter(perfil=perfil, activa=True)
-            .annotate(
-                total_opciones=Count('opciones'),
-                respuestas_correctas=Count(
-                    'opciones',
-                    filter=Q(opciones__es_correcta=True),
-                ),
-            )
+            pregunta_valida().filter(perfil=perfil, activa=True)
             .filter(total_opciones=3, respuestas_correctas=1)
             .select_related('tipo_amenaza', 'medio')
-            .prefetch_related('opciones')
+            .prefetch_related(Prefetch('opciones', queryset=Opcion.objects.order_by('orden', 'id')))
         )
 
 
 class EnviarRespuestaAPIView(APIAutenticadaMixin, APIView):
     def post(self, request, pk):
-        pregunta = get_object_or_404(Pregunta, pk=pk, activa=True)
+        pregunta = get_object_or_404(pregunta_valida(), pk=pk, activa=True)
         serializer = EnviarRespuestaSerializer(
             data=request.data,
             context={'pregunta': pregunta, 'request': request},
@@ -118,3 +121,57 @@ class PreguntaAdminViewSet(StaffViewSet):
 class OpcionAdminViewSet(StaffViewSet):
     queryset = Opcion.objects.all()
     serializer_class = OpcionAdminSerializer
+
+
+class AnalisisURLAPIView(APIAutenticadaMixin, APIView):
+
+    def post(self, request):
+        serializer = AnalisisURLSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        url = serializer.validated_data['url']
+
+        try:
+            analysis_id = enviar_url(url)
+
+            return Response(
+                {'mensaje': 'URL enviada correctamente para su analisis.', 'analysis_id': analysis_id, 'estado': 'en_proceso'},
+                status=status.HTTP_202_ACCEPTED,
+            )
+
+        except VirusTotalError as error:
+            return Response(
+                {'error': str(error)},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+class ConsultarAnalisisAPIView(APIAutenticadaMixin, APIView):
+
+    def get(self, request, analysis_id):
+        try:
+            datos = obtener_analisis(analysis_id)
+
+            atributos = datos.get('attributes', {})
+
+            resultados = atributos.get('results', {})
+
+            motores = [
+                {   'motor': nombre, 
+                    'categoria': resultado.get('category'),
+                    'deteccion': resultado.get('result'),}
+                        
+                    for nombre, resultado in resultados.items()
+            ]
+            return Response({
+                'analysis_id': datos.get('id'),
+                'estado': atributos.get('status'),
+                'estadisticas': atributos.get('stats', {}),
+                'resultados': motores,
+            },
+            status=status.HTTP_200_OK,
+            )
+        except VirusTotalError as error:
+            return Response(
+                {'error': str(error)},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )

@@ -1,6 +1,7 @@
 from django.urls import path
 from rest_framework.routers import DefaultRouter
 
+
 from .api_views import (
     EnviarRespuestaAPIView,
     HistorialRespuestasAPIView,
@@ -11,6 +12,8 @@ from .api_views import (
     PreguntaAdminViewSet,
     PreguntasPerfilAPIView,
     TipoAmenazaAdminViewSet,
+    AnalisisURLAPIView,
+    ConsultarAnalisisAPIView,
 )
 
 app_name = 'contenido_api'
@@ -29,6 +32,8 @@ urlpatterns = [
         PreguntasPerfilAPIView.as_view(),
         name='preguntas-perfil',
     ),
+    path('analizador/', AnalisisURLAPIView.as_view(), name='analizador'),
+    path('analizador/<str:analysis_id>/', ConsultarAnalisisAPIView.as_view(), name='consultar-analisis'),
     path(
         'preguntas/<int:pk>/responder/',
         EnviarRespuestaAPIView.as_view(),
